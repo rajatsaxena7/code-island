@@ -1,0 +1,24 @@
+{
+  "name": "code-island",
+  "productName": "Code Island",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Dynamic Island for Claude Code on Windows: live session status, one-click approve/deny, now playing, focus timer and system stats.",
+  "license": "MIT",
+  "author": "Rajat Saxena",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rajatsaxena7/code-island.git"
+  },
+  "keywords": ["claude-code", "dynamic-island", "notch", "electron", "windows", "overlay", "productivity"],
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "setup": "node scripts/install-hooks.js",
+    "hooks:install": "node scripts/install-hooks.js",
+    "hooks:uninstall": "node scripts/install-hooks.js --uninstall"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
