@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('notch', {
   onSys: on('sys'),
   decide: (id, decision) => ipcRenderer.send('decide', id, decision),
   media: (cmd) => ipcRenderer.send('media', cmd),
+  drag: (phase) => ipcRenderer.send('drag', phase),
   reportRect: (r) => ipcRenderer.send('rect', r),
   menu: () => ipcRenderer.send('menu'),
   ready: () => ipcRenderer.send('ready'),

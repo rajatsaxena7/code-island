@@ -619,6 +619,54 @@ if (navigator.getBattery) {
   });
 }
 
+/* ---------------- drag along the top edge ---------------- */
+
+let press = null;
+let dragging = false;
+
+pill.addEventListener('pointerdown', (e) => {
+  // Buttons, the command text and the media bar keep their normal clicks.
+  if (e.button !== 0 || e.target.closest('button, .cmd, .m-progress')) return;
+  press = { x: e.screenX, id: e.pointerId };
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!press || dragging || Math.abs(e.screenX - press.x) < 5) return;
+  dragging = true;
+  try {
+    pill.setPointerCapture(press.id);
+  } catch {}
+  notchEl.classList.add('dragging');
+  window.notch.drag('start');
+});
+
+let justDragged = false;
+function endPress() {
+  if (dragging) {
+    window.notch.drag('end');
+    notchEl.classList.remove('dragging');
+    notchEl.animate([{ scale: '1.04' }, { scale: '0.98' }, { scale: '1' }], { duration: 420, easing: SPRING });
+    // the click event fires right after pointerup: swallow it
+    justDragged = true;
+    setTimeout(() => (justDragged = false), 0);
+  }
+  dragging = false;
+  press = null;
+}
+window.addEventListener('pointerup', endPress);
+window.addEventListener('pointercancel', endPress);
+// A drag must never turn into a click on whatever is under the pointer.
+pill.addEventListener(
+  'click',
+  (e) => {
+    if (justDragged) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  },
+  true,
+);
+
 pill.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   window.notch.menu();

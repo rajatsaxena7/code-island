@@ -311,13 +311,74 @@ function startServer() {
 
 /* ======================= Window ======================= */
 
+/* Position: the island slides along the top edge of any display and remembers where you left it. */
+
+const OPEN_W = 460; // keep in sync with the renderer: the open island must stay on-screen
+const EDGE = 14; // room for the "ears"
+const SNAP_PX = 22; // magnet to the center of the display
+let posFile = null;
+let pos = { displayId: null, frac: 0.5 }; // island center as a fraction of display width
+
+function loadPosition() {
+  posFile = path.join(app.getPath('userData'), 'position.json');
+  try {
+    pos = { ...pos, ...JSON.parse(fs.readFileSync(posFile, 'utf8')) };
+  } catch {}
+}
+
+function savePosition() {
+  fs.writeFile(posFile, JSON.stringify(pos), () => {});
+}
+
+/** Window bounds that put the island's center at `center` on `display`, clamped and snapped. */
+function boundsFor(display, center) {
+  const { bounds } = display;
+  const half = OPEN_W / 2 + EDGE;
+  center = Math.min(Math.max(center, bounds.x + half), bounds.x + bounds.width - half);
+  const mid = bounds.x + bounds.width / 2;
+  if (Math.abs(center - mid) < SNAP_PX) center = mid;
+  return { x: Math.round(center - WIN_W / 2), y: bounds.y, width: WIN_W, height: WIN_H, center };
+}
+
+function savedBounds() {
+  const display = screen.getAllDisplays().find((d) => d.id === pos.displayId) || screen.getPrimaryDisplay();
+  return boundsFor(display, display.bounds.x + pos.frac * display.bounds.width);
+}
+
+function placeWindow() {
+  if (!win || win.isDestroyed()) return;
+  const { center, ...b } = savedBounds();
+  win.setBounds(b);
+}
+
+let drag = null; // { offset } while the island is being dragged
+
+function startDrag() {
+  if (!win) return;
+  const c = screen.getCursorScreenPoint();
+  const b = win.getBounds();
+  drag = { offset: c.x - (b.x + WIN_W / 2) };
+}
+
+function dragStep() {
+  const c = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(c);
+  const { center, ...b } = boundsFor(display, c.x - drag.offset);
+  const cur = win.getBounds();
+  if (cur.x !== b.x || cur.y !== b.y) win.setBounds(b);
+  pos = { displayId: display.id, frac: (center - display.bounds.x) / display.bounds.width };
+}
+
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  savePosition();
+}
+
 function createWindow() {
-  const { bounds } = screen.getPrimaryDisplay();
+  const { center, ...start } = savedBounds();
   win = new BrowserWindow({
-    width: WIN_W,
-    height: WIN_H,
-    x: Math.round(bounds.x + (bounds.width - WIN_W) / 2),
-    y: bounds.y,
+    ...start,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -352,6 +413,15 @@ let inside = false;
 
 function trackCursor() {
   if (!win || win.isDestroyed()) return;
+  if (drag) {
+    // While dragging, the whole window stays interactive so the release is never missed.
+    dragStep();
+    if (!inside) {
+      inside = true;
+      win.setIgnoreMouseEvents(false);
+    }
+    return;
+  }
   const c = screen.getCursorScreenPoint();
   const b = win.getBounds();
   const x = c.x - b.x;
@@ -383,6 +453,14 @@ function showMenu() {
         push();
       },
     },
+    {
+      label: 'Move to center',
+      click: () => {
+        pos = { displayId: pos.displayId, frac: 0.5 };
+        savePosition();
+        placeWindow();
+      },
+    },
     { type: 'separator' },
     { label: 'Quit Code Island', click: () => app.quit() },
   ]).popup({ window: win });
@@ -395,6 +473,7 @@ ipcMain.on('decide', (_e, id, decision) => {
   if (['allow', 'deny', 'ask'].includes(decision)) decide(String(id), decision);
 });
 ipcMain.on('media', (_e, cmd) => mediaCommand(cmd));
+ipcMain.on('drag', (_e, phase) => (phase === 'start' ? startDrag() : endDrag()));
 ipcMain.on('menu', showMenu);
 ipcMain.on('ready', () => {
   push();
@@ -405,11 +484,14 @@ ipcMain.on('ready', () => {
 
 app.whenReady().then(() => {
   loadStats();
+  loadPosition();
   startServer();
   createWindow();
   startMedia();
   setInterval(prune, 60_000);
-  setInterval(trackCursor, 30);
+  setInterval(trackCursor, 16);
+  // Monitors plugged/unplugged or scaling changed: put the island back on a valid edge.
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, placeWindow);
   setInterval(() => send('sys', sysStats()), 2000);
 });
 
